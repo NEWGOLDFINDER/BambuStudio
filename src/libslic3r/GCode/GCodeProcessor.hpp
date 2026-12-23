@@ -309,6 +309,8 @@ namespace Slic3r {
         PrintEstimatedStatistics print_statistics;
         std::vector<CustomGCode::Item> custom_gcode_per_print_z;
         std::vector<std::pair<float, std::pair<size_t, size_t>>> spiral_vase_layers;
+        // Curved layers: Z changes all the time, layers have to be told apart by their nominal print_z.
+        bool nonplanar_layers{ false };
         //BBS
         std::vector<SliceWarning> warnings;
         // first key stores filaments, second keys stores the layer ranges(enclosed) that use the filaments

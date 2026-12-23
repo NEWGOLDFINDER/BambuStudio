@@ -124,6 +124,16 @@ jobs:
           choco install nsis
           choco install pkgconfiglite
 
+      # Boost 1.84 does not configure with CMake 4.5, which the runner image has moved to.
+      - name: Pin CMake
+        if: inputs.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          python -m pip install cmake==4.3.4
+          $dir = python -c "import cmake; print(cmake.CMAKE_BIN_DIR)"
+          Write-Output $dir | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+          & "$dir\cmake.exe" --version
+
       - name: Build slicer Win
         if: inputs.os == 'windows-latest'
         working-directory: ${{ github.workspace }}

@@ -335,6 +335,10 @@ std::string NonPlanarGCode::process_layer(const std::string &gcode)
 {
     std::string out;
     out.reserve(gcode.size() * 3 / 2);
+    if (! m_tagged) {
+        out += "; NONPLANAR_LAYERS\n";
+        m_tagged = true;
+    }
     for (const char *p = gcode.data(), *end = p + gcode.size(); p < end;) {
         const char *eol = static_cast<const char*>(memchr(p, '\n', end - p));
         if (eol == nullptr) {

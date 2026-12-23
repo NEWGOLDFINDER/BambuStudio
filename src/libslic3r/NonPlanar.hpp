@@ -115,6 +115,8 @@ private:
     bool    m_skippable { false }, m_relative_xyz { false };
     // The block being skipped contains something which may move the printer.
     bool    m_skippable_moves { false };
+    // The tag telling the G-code viewer about curved layers has been written.
+    bool    m_tagged { false };
     // Extrusion lost by rounding, carried over to the next move.
     double  m_e_carry { 0. };
     Stats   m_stats;

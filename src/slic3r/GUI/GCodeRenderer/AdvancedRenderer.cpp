@@ -905,7 +905,7 @@ namespace Slic3r
                         }
 
                         // layers zs
-                        const double z = static_cast<double>(move.position.z());
+                        const double z = static_cast<double>(gcode_result.nonplanar_layers && move.print_z > 0.f ? move.print_z : move.position.z());
                         bool needs_new_layer = p_layer_manager->empty();
                         if (!needs_new_layer) {
                             const auto& last_layer = p_layer_manager->get_layer(p_layer_manager->size() - 1);

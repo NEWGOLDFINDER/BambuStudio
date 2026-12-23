@@ -1561,6 +1561,7 @@ void GCodeProcessorResult::reset() {
     filament_densities = std::vector<float>(MIN_EXTRUDERS_COUNT, DEFAULT_FILAMENT_DENSITY);
     custom_gcode_per_print_z = std::vector<CustomGCode::Item>();
     spiral_vase_layers = std::vector<std::pair<float, std::pair<size_t, size_t>>>();
+    nonplanar_layers = false;
     time = 0;
     optimal_assignment.clear();
     pause_printing.clear();
@@ -1600,6 +1601,7 @@ void GCodeProcessorResult::reset() {
     filament_costs = std::vector<float>(MIN_EXTRUDERS_COUNT, DEFAULT_FILAMENT_COST);
     custom_gcode_per_print_z = std::vector<CustomGCode::Item>();
     spiral_vase_layers = std::vector<std::pair<float, std::pair<size_t, size_t>>>();
+    nonplanar_layers = false;
     layer_filaments.clear();
     filament_change_count_map.clear();
     filament_change_sequence.clear();
@@ -3445,6 +3447,11 @@ void GCodeProcessor::process_tags(const std::string_view comment, bool producers
         if (m_extrusion_role == erExternalPerimeter)
             m_seams_detector.activate(true);
         m_processing_start_custom_gcode = (m_extrusion_role == erCustom && m_g1_line_id == 0);
+        return;
+    }
+
+    if (boost::starts_with(comment, " NONPLANAR_LAYERS")) {
+        m_result.nonplanar_layers = true;
         return;
     }
 
