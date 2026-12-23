@@ -539,7 +539,8 @@ void NonPlanarGCode::emit_move(double x, double y, double s, bool has_e, double 
         this->emit_g1(x0, y0, samples.front().z, false, false, 0., m_f, out);
 
     // Douglas-Peucker in the vertical plane of the move.
-    static constexpr double tolerance = 0.003;
+    // The number of moves matters for the preview and for the printer, a finer tolerance does not improve the surface.
+    static constexpr double tolerance = 0.01;
     std::vector<int> keep { 0 };
     std::vector<std::pair<int, int>> stack { { 0, n } };
     while (! stack.empty()) {
