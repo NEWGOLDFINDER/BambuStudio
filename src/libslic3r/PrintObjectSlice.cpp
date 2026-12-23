@@ -3,6 +3,7 @@
 #include "I18N.hpp"
 #include "Layer.hpp"
 #include "MultiMaterialSegmentation.hpp"
+#include "NonPlanar.hpp"
 #include "Print.hpp"
 #include "ClipperUtils.hpp"
 #include "Interlocking/InterlockingGenerator.hpp"
@@ -64,7 +65,9 @@ static std::vector<ExPolygons> slice_volume(
     const ModelVolume             &volume,
     const std::vector<float>      &zs,
     const MeshSlicingParamsEx     &params,
-    const std::function<void()>   &throw_on_cancel_callback)
+    const std::function<void()>   &throw_on_cancel_callback,
+    // Curved layers: the volume is straightened first.
+    const NonPlanarField          *nonplanar = nullptr)
 {
     std::vector<ExPolygons> layers;
     if (! zs.empty()) {
@@ -73,7 +76,11 @@ static std::vector<ExPolygons> slice_volume(
         if (its->indices.size() > 0) {
             MeshSlicingParamsEx params2 { params };
             params2.trafo = params2.trafo * volume.get_matrix();
-            if (params2.trafo.rotation().determinant() < 0.) {
+            if (nonplanar != nullptr) {
+                its_flipped   = nonplanar->straighten(*its, params2.trafo, throw_on_cancel_callback);
+                its           = &its_flipped;
+                params2.trafo = Transform3d::Identity();
+            } else if (params2.trafo.rotation().determinant() < 0.) {
                 // 仅当模型存在镜像时才复制its并进行翻转
                 its_flipped = volume.mesh().its;
                 its_flip_triangles(its_flipped);
@@ -135,13 +142,14 @@ static std::vector<ExPolygons> slice_volume(
     const std::vector<float>                    &z,
     const std::vector<t_layer_height_range>     &ranges,
     const MeshSlicingParamsEx                   &params,
-    const std::function<void()>                 &throw_on_cancel_callback)
+    const std::function<void()>                 &throw_on_cancel_callback,
+    const NonPlanarField                        *nonplanar = nullptr)
 {
     std::vector<ExPolygons> out;
     if (! z.empty() && ! ranges.empty()) {
         if (ranges.size() == 1 && z.front() >= ranges.front().first && z.back() < ranges.front().second) {
             // All layers fit into a single range.
-            out = slice_volume(volume, z, params, throw_on_cancel_callback);
+            out = slice_volume(volume, z, params, throw_on_cancel_callback, nonplanar);
         } else {
             std::vector<float>                     z_filtered;
             std::vector<std::pair<size_t, size_t>> n_filtered;
@@ -157,7 +165,7 @@ static std::vector<ExPolygons> slice_volume(
                     n_filtered.emplace_back(std::make_pair(first, i));
             }
             if (! n_filtered.empty()) {
-                std::vector<ExPolygons> layers = slice_volume(volume, z_filtered, params, throw_on_cancel_callback);
+                std::vector<ExPolygons> layers = slice_volume(volume, z_filtered, params, throw_on_cancel_callback, nonplanar);
                 out.assign(z.size(), ExPolygons());
                 i = 0;
                 for (const std::pair<size_t, size_t> &span : n_filtered)
@@ -186,7 +194,8 @@ static std::vector<VolumeSlices> slice_volumes_inner(
     const std::vector<PrintObjectRegions::LayerRangeRegions> &layer_ranges,
     const std::vector<float>                                 &zs,
     const std::function<void()>                              &throw_on_cancel_callback,
-    const Print                                              *print = nullptr)
+    const Print                                              *print = nullptr,
+    const NonPlanarField                                     *nonplanar = nullptr)
 {
     model_volumes_sort_by_id(model_volumes);
 
@@ -267,8 +276,8 @@ static std::vector<VolumeSlices> slice_volumes_inner(
     auto run_job = [&](size_t i) {
         const SliceVolumeJob &job = jobs[i];
         std::vector<ExPolygons> slices = job.use_ranges ?
-            slice_volume(*job.model_volume, zs, job.slicing_ranges, job.params, throw_on_cancel_callback) :
-            slice_volume(*job.model_volume, zs, job.params, throw_on_cancel_callback);
+            slice_volume(*job.model_volume, zs, job.slicing_ranges, job.params, throw_on_cancel_callback, nonplanar) :
+            slice_volume(*job.model_volume, zs, job.params, throw_on_cancel_callback, nonplanar);
         results[i] = { job.model_volume->id(), std::move(slices) };
         const int done = ++ done_count;
         if (print != nullptr && (done == int(jobs.size()) || (done & 31) == 0)) {
@@ -2140,9 +2149,10 @@ void PrintObject::slice_volumes(long long *region_split_ms_out, long long *mm_se
     std::vector<float>                   slice_zs      = zs_from_layers(m_layers);
     std::vector<VolumeSlices> objSliceByVolume;
     if (!slice_zs.empty()) {
+        const std::shared_ptr<const NonPlanarField> nonplanar = NonPlanarField::create(*this);
         objSliceByVolume = slice_volumes_inner(
             print->config(), this->config(), this->trafo_centered(),
-            this->model_object()->volumes, m_shared_regions->layer_ranges, slice_zs, throw_on_cancel_callback, print);
+            this->model_object()->volumes, m_shared_regions->layer_ranges, slice_zs, throw_on_cancel_callback, print, nonplanar.get());
     }
 
     //BBS: "model_part" volumes are grouded according to their connections
@@ -2504,9 +2514,10 @@ std::vector<Polygons> PrintObject::slice_support_volumes(const ModelVolumeType m
         auto               throw_on_cancel_callback = std::function<void()>([print](){ print->throw_if_canceled(); });
         MeshSlicingParamsEx params;
         params.trafo = this->trafo_centered();
+        const std::shared_ptr<const NonPlanarField> nonplanar = NonPlanarField::create(*this);
         for (; it_volume != it_volume_end; ++ it_volume)
             if ((*it_volume)->type() == model_volume_type) {
-                std::vector<ExPolygons> slices2 = slice_volume(*(*it_volume), zs, params, throw_on_cancel_callback);
+                std::vector<ExPolygons> slices2 = slice_volume(*(*it_volume), zs, params, throw_on_cancel_callback, nonplanar.get());
                 if (slices.empty()) {
                     slices.reserve(slices2.size());
                     for (ExPolygons &src : slices2)

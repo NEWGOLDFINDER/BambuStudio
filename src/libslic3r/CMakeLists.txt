@@ -205,6 +205,8 @@ set(lisbslic3r_sources
     GCode/RetractWhenCrossingPerimeters.hpp
     GCode/SpiralVase.cpp
     GCode/SpiralVase.hpp
+    NonPlanar.cpp
+    NonPlanar.hpp
     GCode/SeamPlacer.cpp
     GCode/SeamPlacer.hpp
     GCode/ToolOrdering.cpp

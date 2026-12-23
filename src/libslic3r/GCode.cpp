@@ -2583,6 +2583,19 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
 
     if (print.config().spiral_mode.value)
         m_spiral_vase = make_unique<SpiralVase>(print.config());
+    m_nonplanar.reset();
+    if (print.config().nonplanar_enable.value) {
+        // Print::validate() makes sure that there is a single instance of a single object, printed with a single filament.
+        const PrintObject *object = print.objects().front();
+        if (std::shared_ptr<const NonPlanarField> field = NonPlanarField::create(*object)) {
+            const Vec3d  plate_origin    = print.get_plate_origin();
+            const size_t filament_id     = print.extruders().front();
+            const int    extruder_id     = print.config().filament_map.get_at(filament_id) - 1;
+            const Vec2d  extruder_offset = print.config().extruder_offset.get_at(extruder_id);
+            const Vec2d  origin          = unscale(object->instances().front().shift) - extruder_offset - Vec2d(plate_origin.x(), plate_origin.y());
+            m_nonplanar = std::make_unique<NonPlanarGCode>(std::move(field), origin, print.config().nonplanar_max_z_speed.value);
+        }
+    }
 #ifdef HAS_PRESSURE_EQUALIZER
     if (print.config().max_volumetric_extrusion_rate_slope_positive.value > 0 ||
         print.config().max_volumetric_extrusion_rate_slope_negative.value > 0)
@@ -3592,7 +3605,15 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
 
     //BBS: the last retraction
     // Write end commands to file.
-    file.write(this->retract(false, true, LiftType::SpiralLift, true));
+    {
+        std::string gcode = this->retract(false, true, LiftType::SpiralLift, true);
+        if (m_nonplanar) {
+            // The wipe follows the curved layer, then go above everything before the end G-code takes over.
+            gcode = m_nonplanar->process_layer(gcode);
+            gcode += "G1 Z" + Slic3r::float_to_string_decimal_point(std::max(m_writer.get_position().z(), m_max_layer_z + 0.2), 3) + " F600\n";
+        }
+        file.write(gcode);
+    }
 
     // if needed, write the gcode_label_objects_end
     {
@@ -3966,7 +3987,7 @@ void GCode::process_layers(
 
 
     const auto output = tbb::make_filter<std::string, void>(slic3r_tbb_filtermode::serial_in_order,
-    [&output_stream](std::string s) { output_stream.write(s); });
+    [&output_stream, nonplanar = m_nonplanar.get()](std::string s) { output_stream.write(nonplanar ? nonplanar->process_layer(s) : s); });
 
     // BBS: apply cooling
     // The pipeline elements are joined using const references, thus no copying is performed.
@@ -4109,7 +4130,7 @@ void GCode::process_layers(
 
 
     const auto output = tbb::make_filter<std::string, void>(slic3r_tbb_filtermode::serial_in_order,
-    [&output_stream](std::string s) { output_stream.write(s); });
+    [&output_stream, nonplanar = m_nonplanar.get()](std::string s) { output_stream.write(nonplanar ? nonplanar->process_layer(s) : s); });
 
     // BBS: apply cooling
     // The pipeline elements are joined using const references, thus no copying is performed.

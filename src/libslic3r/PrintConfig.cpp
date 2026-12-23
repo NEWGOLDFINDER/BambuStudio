@@ -6418,6 +6418,52 @@ void PrintConfigDef::init_fff_params()
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionBool(false));
 
+    def = this->add("nonplanar_enable", coBool);
+    def->label = L("Curved layers (non-planar)");
+    def->tooltip = L("Experimental. Bends the layers so that the last ones follow the top surface of the model instead of cutting it into steps. "
+                     "Slopes steeper than the maximum angle keep regular stair-stepping. "
+                     "Works with a single object and a single filament. Watch the first prints: a wrong angle can crash the toolhead into the part.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("nonplanar_max_angle", coFloat);
+    def->label = L("Maximum layer slope");
+    def->tooltip = L("Steepest slope a curved layer may have. It must stay below the clearance angle of your toolhead, measured from the nozzle tip "
+                     "to the lowest surrounding part (silicone sock, fan duct), in the worst direction.");
+    def->sidetext = L("°");
+    def->min = 0.5;
+    def->max = 45;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(5.));
+
+    def = this->add("nonplanar_start_height", coFloat);
+    def->label = L("Flat base height");
+    def->tooltip = L("Layers below this height stay flat. The curvature is introduced progressively above it.");
+    def->sidetext = L("mm");
+    def->min = 0.2;
+    def->max = 1000;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(1.));
+
+    def = this->add("nonplanar_min_layer_ratio", coPercent);
+    def->label = L("Minimum local layer height");
+    def->tooltip = L("Curved layers are thinner where the model is lower. This is the thinnest they may get, as a percentage of the layer height. "
+                     "They are never thicker than the layer height.");
+    def->sidetext = "%";
+    def->min = 25;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionPercent(50));
+
+    def = this->add("nonplanar_max_z_speed", coFloat);
+    def->label = L("Maximum Z speed on curved layers");
+    def->tooltip = L("Moves are slowed down so that the Z axis never has to go faster than this.");
+    def->sidetext = L("mm/s");
+    def->min = 0.5;
+    def->max = 50;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(8.));
+
     def = this->add("spiral_mode_smooth", coBool);
     def->label = L("Smooth Spiral");
     def->tooltip = L("Smooth Spiral smoothes out X and Y moves as well"

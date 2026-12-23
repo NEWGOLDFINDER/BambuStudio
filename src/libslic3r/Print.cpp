@@ -94,6 +94,7 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
     static std::unordered_set<std::string> steps_gcode = {
         //BBS
         "additional_cooling_fan_speed",
+        "nonplanar_max_z_speed",
         "optional_cooling_fan_speed",
         "reduce_crossing_wall",
         "max_travel_detour_distance",
@@ -287,6 +288,11 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
             // In Spiral Vase mode, holes are closed and only the largest area contour is kept at each layer.
             // Therefore toggling the Spiral Vase on / off requires complete reslicing.
             || opt_key == "spiral_mode"
+            // Curved layers deform the mesh before slicing.
+            || opt_key == "nonplanar_enable"
+            || opt_key == "nonplanar_max_angle"
+            || opt_key == "nonplanar_start_height"
+            || opt_key == "nonplanar_min_layer_ratio"
             || opt_key == "enable_order_independent_overlap_carving"
             || opt_key == "periodic_modifier"
             || opt_key == "periodic_modifier_skip_layers"
@@ -1501,6 +1507,27 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
             return {L("The spiral vase mode does not work when an object contains more than one materials."), nullptr, "spiral_mode"};
         if (multi_region)
             return {L("The spiral vase mode does not work when an object contains regions with different print settings."), nullptr, "spiral_mode"};
+    }
+
+    if (m_config.nonplanar_enable) {
+        auto error = [](const std::string &message) { return StringObjectException{ message, nullptr, "nonplanar_enable" }; };
+        if (m_objects.size() != 1 || m_objects.front()->instances().size() != 1)
+            return error(L("Curved layers can only be used with a single object on the plate."));
+        const PrintObject &object = *m_objects.front();
+        if (extruders.size() != 1)
+            return error(L("Curved layers can only be used with a single filament, supports included."));
+        if (m_config.spiral_mode)
+            return error(L("Curved layers cannot be combined with spiral vase mode."));
+        if (object.config().raft_layers.value > 0)
+            return error(L("Curved layers cannot be combined with a raft."));
+        if (! m_config.use_relative_e_distances)
+            return error(L("Curved layers require relative extruder distances."));
+        // The painted facets are projected at their real height, not at their straightened one.
+        if (const ModelObject *mo = object.model_object();
+            mo->is_mm_painted() || mo->is_seam_painted() || mo->is_fdm_support_painted() || mo->is_fuzzy_skin_painted())
+            return error(L("Curved layers do not support painted colors, supports, seams or fuzzy skin."));
+        if (object.model_object()->layer_config_ranges.size() > 0)
+            return error(L("Curved layers cannot be combined with height range modifiers."));
     }
 
     // Cache of layer height profiles for checking:
